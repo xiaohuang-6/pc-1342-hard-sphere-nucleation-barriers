@@ -11,11 +11,13 @@ Checks:
   5. orig_replay_audit.json.gz: 12 exact-seed replays, 0 overlaps, crunch over-pressure,
      and frame-1 acceptance suppression.
   6. fixed_fss_prod.json.gz: 32 jobs / 1,504 replicas, 0 overlaps, stationarity gates,
-     BMCSL EOS check, monotonic N=192..2000 finite-size convergence, swap/poly/order-param
-     and sub-box ablations, and large-sphere precursor enrichment.
+     BMCSL EOS check, clear N=192 excess over N>=384 (and non-monotonic phi=0.525
+     N>=384 check), swap/poly/order-param and sub-box ablations, and large-sphere
+     precursor enrichment.
   7. fixed_us_v2_prod.json.gz: 8 cases x 16 bidirectional chains, NVT pressure depletion,
-     live log-space WHAM check on us_0540_bin_N192 and us_0540_mono_N1000, and exact
-     cross-checks against summary.json.
+     live log-space WHAM check of separate UP/DN/ALL non-equilibrated curves (including
+     rel10 vs unbiased-anchored us_0525_bin_N384 and us_0525_bin_N1000) and branch
+     hysteresis >= 14.5 kBT, cross-checked against summary.json.
   8. Eight fail-closed in-memory tamper tests.
 """
 
@@ -309,6 +311,20 @@ def validate_fss(fss: dict, summary: dict) -> dict:
     if z_540 < 3.5:
         raise ValueError(f"Expected phi=0.540 N192 vs N2000 z > 3.5, got {z_540:.2f}")
 
+    # Verify N=192 excess over every N>=384 box and non-monotonicity at phi=0.525 (N=864 vs N=2000)
+    comps = summary["fixed_fss_audit"]["comparisons"]
+    for ps, zmin in (("0525", 2.5), ("0540", 3.5)):
+        m0, s0 = n1_stats(f"fss_{ps}_bin_N192")
+        for N in (384, 500, 864, 1000):
+            mn, sn = n1_stats(f"fss_{ps}_bin_N{N}")
+            zn = (m0 - mn) / math.sqrt(s0 ** 2 + sn ** 2)
+            if zn < zmin or abs(zn - comps[f"phi{ps}_N192_vs_N{N}"]["z"]) > 0.01:
+                raise ValueError(f"FSS N192 vs N{N} check failed at phi={ps}: z={zn:.3f}")
+    m864, s864 = n1_stats("fss_0525_bin_N864")
+    z_864_2000 = (m864 - m2000) / math.sqrt(s864 ** 2 + s2000 ** 2)
+    if z_864_2000 < 3.0 or abs(z_864_2000 - comps["phi0525_N864_vs_N2000"]["z"]) > 0.01:
+        raise ValueError(f"Expected phi=0.525 N864 vs N2000 non-monotonic z~3.58, got {z_864_2000:.3f}")
+
     p_540_500 = fisher_2s(jmap["fss_0540_bin_N192"]["reps_ge20"], 96 - jmap["fss_0540_bin_N192"]["reps_ge20"],
                           jmap["fss_0540_bin_N500"]["reps_ge20"], 48 - jmap["fss_0540_bin_N500"]["reps_ge20"])
     if abs(p_540_500 - summary["fixed_fss_audit"]["comparisons"]["fisher_0540_ge20_N192_vs_N500"]) > 1e-7:
@@ -333,6 +349,7 @@ def validate_fss(fss: dict, summary: dict) -> dict:
         "max_abs_dacc": round(max_da, 5),
         "max_abs_dZ_rel": round(max_dZr, 5),
         "z_0525_N192_vs_N2000": round(z_525, 2),
+        "z_0525_N864_vs_N2000": round(z_864_2000, 2),
         "z_0540_N192_vs_N2000": round(z_540, 2),
         "z_0540_bin_vs_mono": round(z_mono, 2),
         "f_large_0540_sw_N1000": round(fl_m, 4),
@@ -343,11 +360,28 @@ def validate_us(us: dict, fss: dict, summary: dict) -> dict:
     cases = us["cases"]
     if len(cases) != 8 or not us.get("bidirectional"):
         raise ValueError("Expected 8 bidirectional US v2 cases")
+    us_sum = summary["fixed_us_v2_audit"]
+    if us_sum.get("status") != "non_equilibrated_curves_not_converged_barriers":
+        raise ValueError("Expected explicit non-equilibrated US status in summary.json")
     kb = us["k_bias"]
     fmap = {j["tag"]: j for j in fss["jobs"]}
-    smap = {c["tag"]: c for c in summary["fixed_us_v2_audit"]["cases"]}
+    smap = {c["tag"]: c for c in us_sum["cases"]}
     zdrops = {}
-    wham_peaks = {}
+    wham_non_eq = {}
+    live_tags = ("us_0540_bin_N192", "us_0540_mono_N1000", "us_0525_bin_N384", "us_0525_bin_N1000")
+
+    def fss_tag_for(cs):
+        phi_s = "0540" if abs(cs["phi"] - 0.54) < 1e-6 else "0525"
+        pol_s = {0: "mono", 1: "bin", 2: "gau"}[cs["poly"]]
+        sw_s = "_sw" if cs["swaps"] else ""
+        return f"fss_{phi_s}_{pol_s}{sw_s}_N{cs['N']}"
+
+    def w_offset(ht, tot, dG, nmin, nmax, cmin=15):
+        ds = [(-math.log(ht[n] / tot) - dG[n], ht[n]) for n in range(nmin, nmax + 1) if ht.get(n, 0) >= cmin and n in dG]
+        if not ds:
+            return None
+        return sum(a * b for a, b in ds) / sum(b for _, b in ds)
+
     for cs in cases:
         if cs["nchains"] != 16:
             raise ValueError(f"Expected 16 chains in {cs['tag']}")
@@ -367,32 +401,62 @@ def validate_us(us: dict, fss: dict, summary: dict) -> dict:
             raise ValueError(f"US Z_drop mismatch for {cs['tag']}: {zdrop:.5f} vs {smap[cs['tag']]['Z_drop_rel']}")
         if zdrop >= 0.0:
             raise ValueError(f"Expected NVT Z depletion (<0) at {cs['tag']}, got {zdrop:.4f}")
-        if cs["tag"] in ("us_0540_bin_N192", "us_0540_mono_N1000"):
+        if smap[cs["tag"]]["up_minus_dn_max_kBT"] < 15.0:
+            raise ValueError(f"Expected severe UP/DN hysteresis >=15 kBT at {cs['tag']}")
+        if cs["tag"] in live_tags:
             n0s = [w["n0"] for w in cs["windows"]]
-            wh_a = []
+            wh_u, wh_d, wh_a = [], [], []
             for w in cs["windows"]:
-                ha = {}
+                hu, hd, ha = {}, {}, {}
                 for ch in w["chains"]:
                     for n, c in ch["hist_up"]:
+                        hu[n] = hu.get(n, 0) + c
                         ha[n] = ha.get(n, 0) + c
                     for n, c in ch["hist_dn"]:
+                        hd[n] = hd.get(n, 0) + c
                         ha[n] = ha.get(n, 0) + c
+                wh_u.append(hu)
+                wh_d.append(hd)
                 wh_a.append(ha)
-            all_n, dG = solve_wham(wh_a, n0s, kb)
-            ftag = "fss_0540_bin_N192" if cs["N"] == 192 else "fss_0540_mono_N1000"
-            jj = fmap[ftag]
+            au, dGu = solve_wham(wh_u, n0s, kb)
+            ad, dGd = solve_wham(wh_d, n0s, kb)
+            aa, dGa = solve_wham(wh_a, n0s, kb)
+            jj = fmap[fss_tag_for(cs)]
             ht = dict(jj["h_true"])
             tot = jj["tot_FN"]
-            ds = [(-math.log(ht[n] / tot) - dG[n], ht[n]) for n in range(6, 16) if ht.get(n, 0) >= 15 and n in dG]
-            off = sum(a * b for a, b in ds) / sum(b for _, b in ds)
-            pk_n, pk_G = max(((n, dG[n] + off) for n in all_n if n >= 15), key=lambda x: x[1])
-            wham_peaks[cs["tag"]] = [pk_n, round(pk_G, 3)]
-            s_pk = smap[cs["tag"]]["peak_all"]
-            if pk_n != s_pk[0] or abs(pk_G - s_pk[1]) > 0.01:
-                raise ValueError(f"Live WHAM mismatch for {cs['tag']}: {(pk_n, pk_G)} vs {s_pk}")
+            ou = w_offset(ht, tot, dGu, 6, 15, 15)
+            od = w_offset(ht, tot, dGd, 6, 15, 15)
+            oa = w_offset(ht, tot, dGa, 6, 15, 15)
+            sc = smap[cs["tag"]]
+            if oa is None:
+                # Verify separated rel10 values first
+                r_all_n, r_all_G = max(((n, dGa[n] - dGa[10]) for n in aa if n >= 15), key=lambda x: x[1])
+                sr = sc["rel10_non_eq_max"]["all"]
+                if r_all_n != sr[0] or abs(r_all_G - sr[1]) > 0.01:
+                    raise ValueError(f"rel10 WHAM mismatch for {cs['tag']}: {(r_all_n, r_all_G)} vs {sr}")
+                ou = w_offset(ht, tot, dGu, 1, 8, 15)
+                od = w_offset(ht, tot, dGd, 1, 8, 15)
+                oa = w_offset(ht, tot, dGa, 1, 8, 15)
+            up_n, up_G = max(((n, dGu[n] + ou) for n in au if n >= 15), key=lambda x: x[1])
+            dn_n, dn_G = max(((n, dGd[n] + od) for n in ad if n >= 15), key=lambda x: x[1])
+            pk_n, pk_G = max(((n, dGa[n] + oa) for n in aa if n >= 15), key=lambda x: x[1])
+            if up_n != sc["non_eq_max_up"][0] or abs(up_G - sc["non_eq_max_up"][1]) > 0.01:
+                raise ValueError(f"Live WHAM UP mismatch for {cs['tag']}: {(up_n, up_G)} vs {sc['non_eq_max_up']}")
+            if dn_n != sc["non_eq_max_dn"][0] or abs(dn_G - sc["non_eq_max_dn"][1]) > 0.01:
+                raise ValueError(f"Live WHAM DN mismatch for {cs['tag']}: {(dn_n, dn_G)} vs {sc['non_eq_max_dn']}")
+            if pk_n != sc["non_eq_max_all"][0] or abs(pk_G - sc["non_eq_max_all"][1]) > 0.01:
+                raise ValueError(f"Live WHAM ALL mismatch for {cs['tag']}: {(pk_n, pk_G)} vs {sc['non_eq_max_all']}")
+            if (up_G - dn_G) < 15.0:
+                raise ValueError(f"Expected UP-DN non-eq gap >=15 kBT at {cs['tag']}, got {up_G - dn_G:.2f}")
+            wham_non_eq[cs["tag"]] = {
+                "up_max": [up_n, round(up_G, 2)],
+                "dn_max": [dn_n, round(dn_G, 2)],
+                "all_max": [pk_n, round(pk_G, 2)],
+                "gap_kBT": round(up_G - dn_G, 2),
+            }
     if not (zdrops["us_0540_bin_N192"] < zdrops["us_0540_bin_N384"] < zdrops["us_0540_bin_N1000"] < 0.0):
         raise ValueError(f"Expected monotonic NVT Z depletion with N: {zdrops}")
-    return {"us_cases": 8, "us_chains": 128, "wham_live_peaks": wham_peaks}
+    return {"us_cases": 8, "us_chains": 128, "us_status": "non_equilibrated", "wham_live_non_eq": wham_non_eq}
 
 
 def run_tamper_tests(dman, summary, orig, vchk, replay, fss, us, solve_cpp, solve_fixed_cpp) -> int:
