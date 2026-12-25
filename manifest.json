@@ -1,0 +1,96 @@
+{
+  "problem": "PC-1342",
+  "repo": "pc-1342-hard-sphere-nucleation-barriers",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 5052,
+      "sha256": "bef8afc337ce72761231a7d3a99b485a1f5c83ce0bfda64895c3a7903d90560d"
+    },
+    {
+      "path": "check_output.txt",
+      "bytes": 531,
+      "sha256": "bdfb97762c16d08a76429a5a7962aa7dbfe2d1d9cc4c804e81a99261f3bfb656"
+    },
+    {
+      "path": "log.md",
+      "bytes": 4314,
+      "sha256": "f960a81936bbcc7686751982cf7e004779b6e84c5cce99ec802f3f54d0a89b8b"
+    },
+    {
+      "path": "proof.md",
+      "bytes": 23131,
+      "sha256": "89c5196264034bc04dcc9d69abe6f40c7af18e0a9a1a07ad2b870c4503b0f95c"
+    },
+    {
+      "path": "summary.json",
+      "bytes": 73704,
+      "sha256": "5c8177738f6dd58637141881e9b7d824a31e7041d2b9a95a79c8217cdd0ad5ed"
+    },
+    {
+      "path": "verify.py",
+      "bytes": 21406,
+      "sha256": "e2d065871d198b0cbafb2e3919774a546183c7432b891579ca0033dbe4a85f8b"
+    },
+    {
+      "path": "verify.sh",
+      "bytes": 103,
+      "sha256": "9933654dc7cba5bb9bf99d52a9529afa9d42a3054375b0f1db78bd09fd083779"
+    },
+    {
+      "path": "data/fixed_fss_prod.json.gz",
+      "bytes": 40646,
+      "sha256": "7333594a19e42fc78aa160f1180794a8d9e4523aba89547f9e3571e344caf9d5"
+    },
+    {
+      "path": "data/fixed_us_v2_prod.json.gz",
+      "bytes": 176101,
+      "sha256": "3fd4a3f1c9f4ac4edb4cf11e6105ea741520dec1a48d4e1920d29327c89285f0"
+    },
+    {
+      "path": "data/manifest.json",
+      "bytes": 2968,
+      "sha256": "7e923288afcd1b8c6fde2cbd996f001b3850871bc7c4ef81aeec1f2c8221fea2"
+    },
+    {
+      "path": "data/orig_replay_audit.json.gz",
+      "bytes": 2553,
+      "sha256": "ee973f52baf6aecebf63eda40c7fae642622c8adc11a392ec33cea6dc329ecd7"
+    },
+    {
+      "path": "data/original_results_shard0.json.gz",
+      "bytes": 1158,
+      "sha256": "649d79f363b08d0940bfb677bcaecc651d581346cc0b89afd888ef3cff0ef3aa"
+    },
+    {
+      "path": "data/original_results_shard1.json.gz",
+      "bytes": 1462,
+      "sha256": "5e91fa8e17accf1ca14a9bf3f55a65e14863b957a8cc3505f7cbe5a7865fc5a2"
+    },
+    {
+      "path": "data/original_results_shard2.json.gz",
+      "bytes": 2111,
+      "sha256": "b2c50367fc8ee7097662d499d962e0d0e43fdd18e61567facf52a93c65314d39"
+    },
+    {
+      "path": "data/original_results_shard3.json.gz",
+      "bytes": 4026,
+      "sha256": "d9720c56fc675fef15f46855e2f1a11f6808838f96ea09bdcc8e821ed8a6814a"
+    },
+    {
+      "path": "data/solve.cpp.gz",
+      "bytes": 4539,
+      "sha256": "7be872499f4419ae1cadfcdd9c9091f10b753db0c55e7e8ae9b960995ac08520"
+    },
+    {
+      "path": "data/solve_fixed.cpp.gz",
+      "bytes": 11900,
+      "sha256": "7e7f51863c932a843dc6b79fae0a4e8863b68255ecdfd521ff92400587db8cb3"
+    },
+    {
+      "path": "data/verification_checks.json.gz",
+      "bytes": 404,
+      "sha256": "b057ff11fd359bcecf28bfbf3331f9ef18220f5d5de9f9ed8f939207132a3184"
+    }
+  ]
+}
